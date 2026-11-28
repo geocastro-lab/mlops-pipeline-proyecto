@@ -1,0 +1,43 @@
+name: CD - Train, Gate & Deploy
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  train-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Validar datos y entrenar modelo
+        run: python -m src.train
+
+      - name: Evaluar Quality Gate
+        run: python -m src.evaluate
+
+      - name: Subir artefacto del modelo versionado
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-model-${{ github.sha }}
+          path: artifacts/
+
+      - name: Disparar Despliegue Continuo (Render Webhook)
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$RENDER_DEPLOY_HOOK" ]; then
+            curl -X POST "$RENDER_DEPLOY_HOOK"
+          else
+            echo "Webhook no configurado; omitiendo llamada remota."
+          fi
